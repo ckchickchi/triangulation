@@ -1,0 +1,2899 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>三角定位地圖測繪系統</title>
+    <meta
+      name="description"
+      content="支援 2 或 3 個基準點校準、方位角與方向角輸入、雙測線交會測量點定位，以及文字檔匯出入與地圖圖片匯出的三角定位測繪網頁。"
+    />
+    <meta property="og:title" content="三角定位地圖測繪系統" />
+    <meta
+      property="og:description"
+      content="支援 2 或 3 個基準點校準、方位角與方向角輸入、雙測線交會測量點定位，以及文字檔匯出入與地圖圖片匯出的三角定位測繪網頁。"
+    />
+    <meta property="og:type" content="website" />
+    <style>
+      :root {
+        --bg-canvas: #f8fafc;
+        --bg-surface: #ffffff;
+        --bg-subtle: #f1f5f9;
+        --border-hairline: #e2e8f0;
+        --border-strong: #cbd5e1;
+        --text-primary: #0f172a;
+        --text-secondary: #475569;
+        --text-muted: #64748b;
+        --accent-cobalt: #2563eb;
+        --accent-cobalt-hover: #1d4ed8;
+        --accent-cobalt-soft: #eff6ff;
+        --accent-crimson: #dc2626;
+        --accent-crimson-soft: #fef2f2;
+        --accent-emerald: #059669;
+        --accent-emerald-soft: #ecfdf5;
+        --accent-violet: #7c3aed;
+        --font-sans: "IBM Plex Sans", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+        --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        --radius-sm: 6px;
+        --radius-md: 8px;
+        --transition-fast: 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        width: 100%;
+        background: var(--bg-canvas);
+        color: var(--text-primary);
+        font-family: var(--font-sans);
+        font-size: 14px;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .mono {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .app-shell {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        width: 100%;
+        overflow: hidden;
+      }
+
+      /* Top Bar (3-zone contract) */
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 32px;
+        height: 54px;
+        min-height: 54px;
+        padding: 0 20px;
+        background: var(--bg-surface);
+        border-bottom: 1px solid var(--border-hairline);
+        z-index: 20;
+      }
+
+      .brand {
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--text-primary);
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .topbar-nav {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+
+      .nav-link-btn {
+        background: transparent;
+        border: none;
+        padding: 6px 2px;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        border-bottom: 1px solid transparent;
+        transition: color var(--transition-fast), border-color var(--transition-fast);
+      }
+
+      .nav-link-btn:hover {
+        color: var(--text-primary);
+        border-bottom-color: var(--border-strong);
+      }
+
+      .nav-link-btn:focus-visible,
+      .btn:focus-visible,
+      input:focus-visible,
+      select:focus-visible {
+        outline: 2px solid var(--accent-cobalt);
+        outline-offset: 2px;
+      }
+
+      .topbar-cta {
+        display: flex;
+        align-items: center;
+        flex-shrink: 0;
+      }
+
+      /* Buttons */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 36px;
+        padding: 7px 14px;
+        border-radius: var(--radius-sm);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.2;
+        white-space: nowrap;
+        flex-shrink: 0;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), transform var(--transition-fast);
+      }
+
+      .btn:active:not(:disabled) {
+        transform: translateY(0.5px);
+      }
+
+      .btn:disabled {
+        opacity: 0.48;
+        cursor: not-allowed;
+      }
+
+      .btn-primary {
+        background: var(--accent-cobalt);
+        color: #ffffff;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: var(--accent-cobalt-hover);
+      }
+
+      .btn-secondary {
+        background: var(--bg-surface);
+        color: var(--text-primary);
+        border-color: var(--border-strong);
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background: var(--bg-subtle);
+      }
+
+      .btn-subtle {
+        background: var(--bg-subtle);
+        color: var(--text-secondary);
+        border-color: var(--border-hairline);
+      }
+
+      .btn-subtle:hover:not(:disabled) {
+        color: var(--text-primary);
+        border-color: var(--border-strong);
+      }
+
+      .btn-subtle.is-active {
+        background: var(--accent-cobalt-soft);
+        color: var(--accent-cobalt);
+        border-color: #93c5fd;
+      }
+
+      .btn-sm {
+        min-height: 30px;
+        padding: 4px 10px;
+        font-size: 12px;
+      }
+
+      /* Main Workspace Split */
+      .workspace {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      .sidebar {
+        width: 424px;
+        min-width: 360px;
+        max-width: 450px;
+        background: var(--bg-surface);
+        border-right: 1px solid var(--border-hairline);
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+      }
+
+      .section {
+        padding: 18px 20px;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .section:last-child {
+        border-bottom: none;
+      }
+
+      .section-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+
+      .section-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--text-primary);
+        letter-spacing: -0.01em;
+      }
+
+      .meta-line {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .segmented {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+        gap: 4px;
+        padding: 3px;
+        background: var(--bg-subtle);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-md);
+      }
+
+      .segmented-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        background: transparent;
+        border: none;
+        border-radius: 5px;
+        padding: 6px 10px;
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color var(--transition-fast), color var(--transition-fast);
+      }
+
+      .segmented-btn:hover {
+        color: var(--text-primary);
+      }
+
+      .segmented-btn.is-active {
+        background: var(--bg-surface);
+        color: var(--accent-cobalt);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+      }
+
+      .color-swatch {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        flex-shrink: 0;
+      }
+
+      /* Form Elements */
+      .field-group {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .pair-row {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 10px 12px;
+        background: var(--bg-canvas);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-md);
+      }
+
+      .pair-row-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .pair-label {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--text-primary);
+        white-space: nowrap;
+      }
+
+      .input,
+      .select {
+        width: 100%;
+        height: 36px;
+        padding: 6px 10px;
+        font-family: inherit;
+        font-size: 13px;
+        color: var(--text-primary);
+        background: var(--bg-surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        transition: border-color var(--transition-fast);
+      }
+
+      .select-compact {
+        width: auto;
+        height: 28px;
+        padding: 2px 8px;
+        font-size: 12px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        color: var(--text-primary);
+      }
+
+      .input-mono {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .input:focus,
+      .select:focus {
+        border-color: var(--accent-cobalt);
+        outline: none;
+      }
+
+      /* Structured Angle Inputs */
+      .angle-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .angle-row .input-deg {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .angle-row .select-dir {
+        width: 64px;
+        flex-shrink: 0;
+        text-align: center;
+        font-weight: 600;
+      }
+
+      .deg-unit {
+        font-family: var(--font-mono);
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        flex-shrink: 0;
+        user-select: none;
+      }
+
+      /* Reference Custom Names Grid */
+      .ref-names-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+      }
+
+      .ref-names-grid.cols-3 {
+        grid-template-columns: repeat(3, 1fr);
+      }
+
+      .parse-hint {
+        font-size: 11.5px;
+        color: var(--text-muted);
+        min-height: 17px;
+      }
+
+      .parse-hint.is-error {
+        color: var(--accent-crimson);
+        font-weight: 500;
+      }
+
+      .parse-hint.is-ok {
+        color: var(--text-secondary);
+      }
+
+      .two-col-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+
+      .field-label {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        margin-bottom: 4px;
+      }
+
+      /* Alert / Feedback Boxes */
+      .notice {
+        padding: 10px 12px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-hairline);
+        font-size: 12.5px;
+        line-height: 1.45;
+      }
+
+      .notice-error {
+        background: var(--accent-crimson-soft);
+        border-color: #fecaca;
+        color: #991b1b;
+      }
+
+      .notice-info {
+        background: var(--accent-cobalt-soft);
+        border-color: #bfdbfe;
+        color: #1e40af;
+      }
+
+      .notice-success {
+        background: var(--accent-emerald-soft);
+        border-color: #a7f3d0;
+        color: #065f46;
+      }
+
+      .notice strong {
+        font-weight: 700;
+      }
+
+      /* Data Tables */
+      .data-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+
+      .data-table th {
+        text-align: left;
+        font-weight: 600;
+        color: var(--text-muted);
+        padding: 6px 6px;
+        border-bottom: 1px solid var(--border-hairline);
+        white-space: nowrap;
+      }
+
+      .data-table td {
+        padding: 7px 6px;
+        border-bottom: 1px solid var(--border-hairline);
+        color: var(--text-primary);
+        vertical-align: middle;
+      }
+
+      .data-table tbody tr {
+        cursor: pointer;
+        transition: background-color var(--transition-fast);
+      }
+
+      .data-table tbody tr:hover {
+        background: var(--bg-subtle);
+      }
+
+      .data-table tbody tr.is-selected {
+        background: var(--accent-cobalt-soft);
+      }
+
+      .row-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 4px;
+      }
+
+      .icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border: 1px solid transparent;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--text-muted);
+        cursor: pointer;
+        transition: color var(--transition-fast), background-color var(--transition-fast);
+      }
+
+      .icon-btn:hover {
+        color: var(--text-primary);
+        background: var(--bg-surface);
+        border-color: var(--border-hairline);
+      }
+
+      .icon-btn.is-danger:hover {
+        color: var(--accent-crimson);
+        border-color: #fecaca;
+        background: var(--accent-crimson-soft);
+      }
+
+      /* Map Viewport Stage */
+      .viewport-stage {
+        flex: 1;
+        position: relative;
+        background: #ffffff;
+        overflow: hidden;
+        min-width: 0;
+      }
+
+      #mapCanvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+
+      .hud-top-left {
+        position: absolute;
+        top: 14px;
+        left: 14px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        z-index: 10;
+        pointer-events: none;
+      }
+
+      .hud-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px;
+        background: rgba(255, 255, 255, 0.94);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-md);
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+        pointer-events: auto;
+      }
+
+      .hud-banner {
+        padding: 6px 12px;
+        background: rgba(255, 255, 255, 0.95);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-md);
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--text-primary);
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+        pointer-events: auto;
+      }
+
+      .hud-bottom-left {
+        position: absolute;
+        bottom: 14px;
+        left: 14px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 6px 12px;
+        background: rgba(255, 255, 255, 0.94);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-sm);
+        font-size: 12px;
+        color: var(--text-secondary);
+        pointer-events: none;
+        z-index: 10;
+      }
+
+      .hud-compass {
+        position: absolute;
+        top: 14px;
+        right: 14px;
+        width: 78px;
+        height: 78px;
+        background: rgba(255, 255, 255, 0.94);
+        border: 1px solid var(--border-hairline);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        z-index: 10;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+      }
+
+      .empty-hint {
+        padding: 12px;
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius-md);
+        font-size: 12.5px;
+        color: var(--text-muted);
+        text-align: center;
+      }
+
+      .btn-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .btn-row .btn {
+        flex: 1;
+      }
+
+      .toast {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        padding: 10px 14px;
+        background: var(--text-primary);
+        color: #ffffff;
+        border-radius: var(--radius-sm);
+        font-size: 13px;
+        font-weight: 500;
+        z-index: 50;
+        opacity: 0;
+        transform: translateY(8px);
+        pointer-events: none;
+        transition: opacity 180ms ease, transform 180ms ease;
+      }
+
+      .toast.is-visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      @media (max-width: 1024px) {
+        .app-shell {
+          height: auto;
+          min-height: 100vh;
+          overflow: visible;
+        }
+        .workspace {
+          flex-direction: column-reverse;
+          overflow: visible;
+        }
+        .sidebar {
+          width: 100%;
+          max-width: none;
+          min-width: 0;
+          border-right: none;
+          border-top: 1px solid var(--border-hairline);
+        }
+        .viewport-stage {
+          height: 58vh;
+          min-height: 400px;
+        }
+        .topbar {
+          gap: 12px;
+          padding: 0 12px;
+        }
+        .topbar-nav {
+          gap: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Top Bar (3 Zones) -->
+      <header class="topbar">
+        <div class="brand">三角定位測繪系統</div>
+        <nav class="topbar-nav" aria-label="檔案與畫布操作">
+          <button type="button" class="nav-link-btn" id="btnImportText">匯入觀測資料</button>
+          <button type="button" class="nav-link-btn" id="btnExportText">匯出觀測資料</button>
+          <button type="button" class="nav-link-btn" id="btnResetAll">重設畫布</button>
+        </nav>
+        <div class="topbar-cta">
+          <button type="button" class="btn btn-primary" id="btnExportImage">匯出圖片</button>
+        </div>
+        <input type="file" id="fileImportInput" accept=".txt,text/plain" hidden />
+      </header>
+
+      <!-- Asymmetric Split Workspace -->
+      <main class="workspace">
+        <aside class="sidebar" aria-label="測繪參數與點位控制">
+          <!-- Step 1: Mode & Reference Points -->
+          <section class="section">
+            <div class="section-header">
+              <h2 class="section-title">1. 設定基準點</h2>
+              <span class="meta-line" id="refCountStatus">尚未定位 (0 / 2)</span>
+            </div>
+
+            <div class="field-group">
+              <!-- Reference Count Selection -->
+              <div>
+                <span class="field-label">基準點數量</span>
+                <div class="segmented" role="group" aria-label="基準點數量選擇">
+                  <button type="button" class="segmented-btn is-active" data-ref-count="2" id="btnMode2">
+                    2 個基準點
+                  </button>
+                  <button type="button" class="segmented-btn" data-ref-count="3" id="btnMode3">
+                    3 個基準點
+                  </button>
+                </div>
+              </div>
+
+              <!-- Input Format Selection (Azimuth vs Quadrant Bearing) -->
+              <div>
+                <span class="field-label">方位輸入方式</span>
+                <div class="segmented" role="group" aria-label="方位輸入方式選擇">
+                  <button type="button" class="segmented-btn is-active" data-input-mode="azimuth" id="btnInputAzimuth">
+                    以方位角輸入
+                  </button>
+                  <button type="button" class="segmented-btn" data-input-mode="quadrant" id="btnInputQuadrant">
+                    以方向角輸入
+                  </button>
+                </div>
+              </div>
+
+              <div class="meta-line" id="inputModeDesc">
+                圖面上方固定為正北 (0°) · 方位角請輸入 0 ~ 360 之間的數值
+              </div>
+
+              <!-- Reference Point Custom Labels -->
+              <div>
+                <span class="field-label">基準點名稱備註（選填，顯示於括號內）</span>
+                <div class="ref-names-grid" id="refNamesContainer"></div>
+              </div>
+
+              <!-- Relative Bearings Container -->
+              <div class="field-group" id="refBearingsContainer"></div>
+
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary" id="btnApplyRefBearings">
+                  依輸入方位定位基準點
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnClearRefs" style="flex: 0 0 auto;">
+                  清除基準點
+                </button>
+              </div>
+
+              <div id="refFeedback" style="display: none;"></div>
+
+              <!-- Reference Points Coordinates Table -->
+              <div id="refTableWrap"></div>
+            </div>
+          </section>
+
+          <!-- Step 2: Measurement Points -->
+          <section class="section">
+            <div class="section-header">
+              <h2 class="section-title">2. 繪製測量點</h2>
+              <span class="meta-line" id="measureCountStatus">共 0 點</span>
+            </div>
+
+            <div class="field-group" id="measureFormPanel">
+              <div id="measurePrereqNotice" class="notice notice-info">
+                請先於上方設定基準點方位並完成定位，再輸入測量點觀測方位。
+              </div>
+
+              <div id="measureInputsBody" class="field-group" style="display: none;">
+                <div class="two-col-grid">
+                  <div>
+                    <label class="field-label" for="inputMeasureLabel">測量點編號或名稱</label>
+                    <input type="text" class="input" id="inputMeasureLabel" value="1" placeholder="例如: 1 或 大樹" />
+                  </div>
+                  <div id="pairSelectWrap" style="display: none;">
+                    <label class="field-label">選擇使用的兩個基準點</label>
+                    <div class="segmented" id="measurePairSelector">
+                      <button type="button" class="segmented-btn is-active" data-pair="1-2">
+                        <span class="color-swatch" style="background: #dc2626;"></span>1 &amp; 2
+                      </button>
+                      <button type="button" class="segmented-btn" data-pair="1-3">
+                        <span class="color-swatch" style="background: #7c3aed;"></span>1 &amp; 3
+                      </button>
+                      <button type="button" class="segmented-btn" data-pair="2-3">
+                        <span class="color-swatch" style="background: #059669;"></span>2 &amp; 3
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Measurement Bearing A -->
+                <div class="pair-row" id="measureRowA">
+                  <div class="pair-row-top">
+                    <label class="pair-label" id="labelMeasureA">
+                      測量點 看 基準點1 的方位
+                    </label>
+                  </div>
+                  <div id="measureInputSlotA"></div>
+                  <div class="parse-hint mono" id="hintMeasureA">等待輸入</div>
+                </div>
+
+                <!-- Measurement Bearing B -->
+                <div class="pair-row" id="measureRowB">
+                  <div class="pair-row-top">
+                    <label class="pair-label" id="labelMeasureB">
+                      測量點 看 基準點2 的方位
+                    </label>
+                  </div>
+                  <div id="measureInputSlotB"></div>
+                  <div class="parse-hint mono" id="hintMeasureB">等待輸入</div>
+                </div>
+
+                <div class="btn-row">
+                  <button type="button" class="btn btn-primary" id="btnAddMeasurement">
+                    計算並繪製測量點
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary"
+                    id="btnCancelEditMeasure"
+                    style="display: none; flex: 0 0 auto;"
+                  >
+                    取消編輯
+                  </button>
+                </div>
+
+                <div id="measureFeedback" style="display: none;"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Step 3: Surveyed Points List -->
+          <section class="section" style="flex: 1;">
+            <div class="section-header">
+              <h2 class="section-title">已測繪點位清單</h2>
+              <button type="button" class="btn btn-subtle btn-sm" id="btnClearMeasurements" style="display: none;">
+                清空測量點
+              </button>
+            </div>
+            <div id="measureListContainer">
+              <div class="empty-hint">尚未繪製測量點</div>
+            </div>
+          </section>
+        </aside>
+
+        <!-- Main Map Canvas Viewport -->
+        <section class="viewport-stage" aria-label="三角定位地圖畫布">
+          <canvas id="mapCanvas"></canvas>
+
+          <!-- Top-Left Floating HUD -->
+          <div class="hud-top-left">
+            <div class="hud-banner" id="canvasModeBanner">
+              請於左側輸入基準點方位以建立基準點
+            </div>
+            <div class="hud-group" role="group" aria-label="圖層與檢視控制">
+              <button type="button" class="btn btn-subtle btn-sm is-active" id="btnToggleRays">測線</button>
+              <button type="button" class="btn btn-subtle btn-sm is-active" id="btnToggleLabels">角度標註</button>
+              <button type="button" class="btn btn-subtle btn-sm" id="btnZoomIn" title="放大">＋</button>
+              <button type="button" class="btn btn-subtle btn-sm" id="btnZoomOut" title="縮小">－</button>
+              <button type="button" class="btn btn-subtle btn-sm" id="btnFitView">全圖適應</button>
+            </div>
+          </div>
+
+          <!-- Top-Right Compass Rose (North Up) -->
+          <div class="hud-compass" aria-label="指北針：上方為北方">
+            <svg width="68" height="68" viewBox="0 0 68 68" aria-hidden="true">
+              <circle cx="34" cy="34" r="30" fill="none" stroke="#cbd5e1" stroke-width="1" />
+              <line x1="34" y1="6" x2="34" y2="12" stroke="#0f172a" stroke-width="1.5" />
+              <line x1="34" y1="56" x2="34" y2="62" stroke="#94a3b8" stroke-width="1" />
+              <line x1="6" y1="34" x2="12" y2="34" stroke="#94a3b8" stroke-width="1" />
+              <line x1="56" y1="34" x2="62" y2="34" stroke="#94a3b8" stroke-width="1" />
+              <polygon points="34,13 39,34 34,30 29,34" fill="#dc2626" />
+              <polygon points="34,55 39,34 34,38 29,34" fill="#94a3b8" />
+              <text
+                x="34"
+                y="11"
+                text-anchor="middle"
+                font-size="9"
+                font-weight="700"
+                fill="#0f172a"
+                font-family="sans-serif"
+              >
+                N 北
+              </text>
+              <text x="58" y="37" text-anchor="end" font-size="8" font-weight="600" fill="#64748b">E</text>
+              <text x="10" y="37" text-anchor="start" font-size="8" font-weight="600" fill="#64748b">W</text>
+              <text x="34" y="62" text-anchor="middle" font-size="8" font-weight="600" fill="#64748b">S</text>
+            </svg>
+          </div>
+
+          <!-- Bottom-Left Telemetry Readout -->
+          <div class="hud-bottom-left mono" id="cursorReadout">
+            <span>縮放 100%</span>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        // ============================================================
+        // 1. Angle Parsing, Formatting & Vector Triangulation Math
+        // ============================================================
+        const DEG2RAD = Math.PI / 180;
+        const RAD2DEG = 180 / Math.PI;
+
+        const PAIR_STYLES = {
+          "1-2": {
+            main: "#dc2626",
+            text: "#991b1b",
+            ray: "rgba(220, 38, 38, 0.45)",
+            rayActive: "#dc2626",
+            halo: "rgba(220, 38, 38, 0.14)",
+            label: "基準點1&2",
+          },
+          "1-3": {
+            main: "#7c3aed",
+            text: "#5b21b6",
+            ray: "rgba(124, 58, 237, 0.45)",
+            rayActive: "#7c3aed",
+            halo: "rgba(124, 58, 237, 0.14)",
+            label: "基準點1&3",
+          },
+          "2-3": {
+            main: "#059669",
+            text: "#065f46",
+            ray: "rgba(5, 150, 105, 0.45)",
+            rayActive: "#059669",
+            halo: "rgba(5, 150, 105, 0.14)",
+            label: "基準點2&3",
+          },
+        };
+
+        function getPairKey(refA, refB) {
+          const a = Math.min(refA, refB);
+          const b = Math.max(refA, refB);
+          return `${a}-${b}`;
+        }
+
+        function getPairStyle(refA, refB) {
+          if (state.refCount === 2) {
+            return PAIR_STYLES["1-2"];
+          }
+          return PAIR_STYLES[getPairKey(refA, refB)] || PAIR_STYLES["1-2"];
+        }
+
+        function toHalfWidth(str) {
+          return String(str || "")
+            .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+            .replace(/\u3000/g, " ");
+        }
+
+        function normalizeAzimuth(deg) {
+          let res = deg % 360;
+          if (res < 0) res += 360;
+          if (Math.abs(res - 360) < 1e-9 || Math.abs(res) < 1e-9) res = 0;
+          return res;
+        }
+
+        function azimuthToQuadComponents(azDeg) {
+          const n = normalizeAzimuth(azDeg);
+          const fmt = (v) => String(Number(v.toFixed(4)));
+          if (n <= 90) return { ns: "N", deg: fmt(n), ew: "E" };
+          if (n < 180) return { ns: "S", deg: fmt(180 - n), ew: "E" };
+          if (n === 180) return { ns: "S", deg: "0", ew: "E" };
+          if (n <= 270) return { ns: "S", deg: fmt(n - 180), ew: "W" };
+          return { ns: "N", deg: fmt(360 - n), ew: "W" };
+        }
+
+        function quadComponentsToAzimuth(ns, degVal, ew) {
+          if (ns === "N" && ew === "E") return normalizeAzimuth(degVal);
+          if (ns === "S" && ew === "E") return normalizeAzimuth(180 - degVal);
+          if (ns === "S" && ew === "W") return normalizeAzimuth(180 + degVal);
+          if (ns === "N" && ew === "W") return normalizeAzimuth(360 - degVal);
+          return 0;
+        }
+
+        function createEmptyAngleModel() {
+          return { az: "", ns: "N", deg: "", ew: "E" };
+        }
+
+        function syncAngleModelFromAzimuth(model, azDeg) {
+          const n = normalizeAzimuth(azDeg);
+          model.az = String(Number(n.toFixed(4)));
+          const q = azimuthToQuadComponents(n);
+          model.ns = q.ns;
+          model.deg = q.deg;
+          model.ew = q.ew;
+        }
+
+        function validateAngleModel(model, mode) {
+          if (mode === "azimuth") {
+            const raw = toHalfWidth(model.az).trim();
+            if (!raw) return { ok: false, empty: true, error: "請輸入 0 ~ 360 的方位角數字" };
+            if (!/^[+-]?\d+(?:\.\d+)?$/.test(raw)) {
+              return { ok: false, error: "方位角僅能輸入 0 ~ 360 的數字" };
+            }
+            const val = parseFloat(raw);
+            if (!Number.isFinite(val) || val < 0 || val > 360) {
+              return { ok: false, error: "方位角須介於 0° 至 360° 之間" };
+            }
+            return { ok: true, azimuth: normalizeAzimuth(val) };
+          } else {
+            const raw = toHalfWidth(model.deg).trim();
+            if (!raw) return { ok: false, empty: true, error: "請輸入 0 ~ 90 的方向角數字" };
+            if (!/^[+-]?\d+(?:\.\d+)?$/.test(raw)) {
+              return { ok: false, error: "方向角僅能輸入 0 ~ 90 的數字" };
+            }
+            const val = parseFloat(raw);
+            if (!Number.isFinite(val) || val < 0 || val > 90) {
+              return { ok: false, error: "方向角角度須介於 0° 至 90° 之間" };
+            }
+            const az = quadComponentsToAzimuth(model.ns, val, model.ew);
+            return { ok: true, azimuth: az };
+          }
+        }
+
+        function serializeAngleModel(model, mode) {
+          if (mode === "azimuth") {
+            return String(model.az || "").trim();
+          }
+          const deg = String(model.deg || "").trim();
+          return deg ? `${model.ns}${deg}${model.ew}` : "";
+        }
+
+        // Legacy & text import parser supporting both azimuth and quadrant strings
+        function parseLegacyBearingString(inputRaw) {
+          const s = toHalfWidth(inputRaw).trim();
+          if (!s) return null;
+          const enMatch = s.match(/^([NSns])\s*([+-]?\d+(?:\.\d+)?)\s*(?:°|度)?\s*([EWew])$/);
+          if (enMatch) {
+            const ns = enMatch[1].toUpperCase();
+            const deg = parseFloat(enMatch[2]);
+            const ew = enMatch[3].toUpperCase();
+            if (Number.isFinite(deg) && deg >= 0 && deg <= 90) {
+              return { mode: "quadrant", ns, deg: String(deg), ew, azimuth: quadComponentsToAzimuth(ns, deg, ew) };
+            }
+          }
+          const numMatch = s.match(/^([+-]?\d+(?:\.\d+)?)\s*(?:°|度)?$/);
+          if (numMatch) {
+            const val = parseFloat(numMatch[1]);
+            if (Number.isFinite(val) && val >= 0 && val <= 360) {
+              const q = azimuthToQuadComponents(val);
+              return { mode: "azimuth", ns: q.ns, deg: q.deg, ew: q.ew, azimuth: normalizeAzimuth(val) };
+            }
+          }
+          return null;
+        }
+
+        function formatAzimuth(deg, decimals = 1) {
+          const n = normalizeAzimuth(deg);
+          const fixed = n.toFixed(decimals);
+          const parts = fixed.split(".");
+          parts[0] = parts[0].padStart(3, "0");
+          return (parts.length > 1 ? parts.join(".") : parts[0]) + "°";
+        }
+
+        function formatQuadrant(deg, decimals = 1) {
+          const n = normalizeAzimuth(deg);
+          if (n <= 90) return `N ${n.toFixed(decimals)}° E`;
+          if (n < 180) return `S ${(180 - n).toFixed(decimals)}° E`;
+          if (n === 180) return `S 0.0° E`;
+          if (n <= 270) return `S ${(n - 180).toFixed(decimals)}° W`;
+          return `N ${(360 - n).toFixed(decimals)}° W`;
+        }
+
+        function azimuthBetween(pFrom, pTo) {
+          const de = pTo.e - pFrom.e;
+          const dn = pTo.n - pFrom.n;
+          if (Math.hypot(de, dn) < 1e-9) return 0;
+          return normalizeAzimuth(Math.atan2(de, dn) * RAD2DEG);
+        }
+
+        function unitVecFromAzimuth(azDeg) {
+          const rad = azDeg * DEG2RAD;
+          return { e: Math.sin(rad), n: Math.cos(rad) };
+        }
+
+        /**
+         * Intersects two forward rays:
+         * Ray A: pA + tA * dir(azA), tA > 0
+         * Ray B: pB + tB * dir(azB), tB > 0
+         */
+        function intersectRays(pA, azA, pB, azB) {
+          const dA = unitVecFromAzimuth(azA);
+          const dB = unitVecFromAzimuth(azB);
+          const de = pB.e - pA.e;
+          const dn = pB.n - pA.n;
+
+          const det = dA.e * dB.n - dA.n * dB.e;
+          if (Math.abs(det) < 1e-5) {
+            return { ok: false, reason: "兩條測線平行或重合，沒有交點" };
+          }
+
+          const tA = (de * dB.n - dn * dB.e) / det;
+          const tB = (de * dA.n - dn * dA.e) / det;
+
+          if (tA <= 1e-3 || tB <= 1e-3) {
+            return { ok: false, reason: "兩條測線未在基準點前方相交，沒有交點" };
+          }
+
+          if (!Number.isFinite(tA) || !Number.isFinite(tB) || tA > 1e7 || tB > 1e7) {
+            return { ok: false, reason: "交點距離過遠或角度幾乎平行，無法定位" };
+          }
+
+          return {
+            ok: true,
+            e: pA.e + tA * dA.e,
+            n: pA.n + tA * dA.n,
+            tA,
+            tB,
+          };
+        }
+
+        // ============================================================
+        // 2. Application State
+        // ============================================================
+        const state = {
+          refCount: 2, // 2 or 3
+          inputMode: "azimuth", // "azimuth" or "quadrant"
+          refs: [
+            { id: 1, note: "", placed: false, e: 0, n: 0 },
+            { id: 2, note: "", placed: false, e: 0, n: 0 },
+            { id: 3, note: "", placed: false, e: 0, n: 0 },
+          ],
+          refBearings: {
+            "1-2": { dir: "1to2", angle: createEmptyAngleModel() },
+            "1-3": { dir: "1to3", angle: createEmptyAngleModel() },
+            "2-3": { dir: "2to3", angle: createEmptyAngleModel() },
+          },
+          measureFormAngles: {
+            a: createEmptyAngleModel(),
+            b: createEmptyAngleModel(),
+          },
+          measurements: [], // { id, label, refA, refB, angleA, angleB, azA, azB, rayAzA, rayAzB, valid, e, n, errorReason }
+          nextMeasureSeq: 1,
+          selectedPair: "1-2",
+          editingMeasureId: null,
+          selectedMeasureId: null,
+          hoveredTarget: null,
+          isPanning: false,
+          panStartScreen: { x: 0, y: 0 },
+          panStartWorld: { e: 0, n: 0 },
+          cursorWorld: { e: 0, n: 0 },
+          view: {
+            panE: 0,
+            panN: 0,
+            zoom: 1.5,
+          },
+          layers: {
+            rays: true,
+            labels: true,
+          },
+        };
+
+        function getRefDisplayLabel(r) {
+          const note = (r.note || "").trim();
+          return note ? `基準點${r.id}(${note})` : `基準點${r.id}`;
+        }
+
+        // ============================================================
+        // 3. DOM References
+        // ============================================================
+        const canvas = document.getElementById("mapCanvas");
+        const ctx = canvas.getContext("2d");
+
+        const btnMode2 = document.getElementById("btnMode2");
+        const btnMode3 = document.getElementById("btnMode3");
+        const btnInputAzimuth = document.getElementById("btnInputAzimuth");
+        const btnInputQuadrant = document.getElementById("btnInputQuadrant");
+        const inputModeDesc = document.getElementById("inputModeDesc");
+        const refNamesContainer = document.getElementById("refNamesContainer");
+        const btnClearRefs = document.getElementById("btnClearRefs");
+        const refCountStatus = document.getElementById("refCountStatus");
+        const refBearingsContainer = document.getElementById("refBearingsContainer");
+        const btnApplyRefBearings = document.getElementById("btnApplyRefBearings");
+        const refFeedback = document.getElementById("refFeedback");
+        const refTableWrap = document.getElementById("refTableWrap");
+
+        const measureCountStatus = document.getElementById("measureCountStatus");
+        const measurePrereqNotice = document.getElementById("measurePrereqNotice");
+        const measureInputsBody = document.getElementById("measureInputsBody");
+        const inputMeasureLabel = document.getElementById("inputMeasureLabel");
+        const pairSelectWrap = document.getElementById("pairSelectWrap");
+        const measurePairSelector = document.getElementById("measurePairSelector");
+        const labelMeasureA = document.getElementById("labelMeasureA");
+        const labelMeasureB = document.getElementById("labelMeasureB");
+        const measureInputSlotA = document.getElementById("measureInputSlotA");
+        const measureInputSlotB = document.getElementById("measureInputSlotB");
+        const hintMeasureA = document.getElementById("hintMeasureA");
+        const hintMeasureB = document.getElementById("hintMeasureB");
+        const btnAddMeasurement = document.getElementById("btnAddMeasurement");
+        const btnCancelEditMeasure = document.getElementById("btnCancelEditMeasure");
+        const measureFeedback = document.getElementById("measureFeedback");
+        const measureListContainer = document.getElementById("measureListContainer");
+        const btnClearMeasurements = document.getElementById("btnClearMeasurements");
+
+        const canvasModeBanner = document.getElementById("canvasModeBanner");
+        const cursorReadout = document.getElementById("cursorReadout");
+        const btnToggleRays = document.getElementById("btnToggleRays");
+        const btnToggleLabels = document.getElementById("btnToggleLabels");
+        const btnZoomIn = document.getElementById("btnZoomIn");
+        const btnZoomOut = document.getElementById("btnZoomOut");
+        const btnFitView = document.getElementById("btnFitView");
+
+        const btnImportText = document.getElementById("btnImportText");
+        const btnExportText = document.getElementById("btnExportText");
+        const btnResetAll = document.getElementById("btnResetAll");
+        const btnExportImage = document.getElementById("btnExportImage");
+        const fileImportInput = document.getElementById("fileImportInput");
+        const toastEl = document.getElementById("toast");
+
+        let toastTimer = null;
+        function showToast(msg) {
+          toastEl.textContent = msg;
+          toastEl.classList.add("is-visible");
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => toastEl.classList.remove("is-visible"), 2600);
+        }
+
+        // ============================================================
+        // 4. Coordinate Transforms & Hit Testing
+        // ============================================================
+        function getCanvasCSSSize() {
+          const rect = canvas.getBoundingClientRect();
+          return { width: rect.width || 800, height: rect.height || 600 };
+        }
+
+        function resizeCanvas() {
+          const dpr = window.devicePixelRatio || 1;
+          const { width, height } = getCanvasCSSSize();
+          const targetW = Math.round(width * dpr);
+          const targetH = Math.round(height * dpr);
+          if (canvas.width !== targetW || canvas.height !== targetH) {
+            canvas.width = targetW;
+            canvas.height = targetH;
+          }
+          render();
+        }
+
+        function worldToScreen(e, n) {
+          const { width, height } = getCanvasCSSSize();
+          return {
+            x: width / 2 + (e - state.view.panE) * state.view.zoom,
+            y: height / 2 - (n - state.view.panN) * state.view.zoom,
+          };
+        }
+
+        function screenToWorld(sx, sy) {
+          const { width, height } = getCanvasCSSSize();
+          return {
+            e: (sx - width / 2) / state.view.zoom + state.view.panE,
+            n: (height / 2 - sy) / state.view.zoom + state.view.panN,
+          };
+        }
+
+        function getActiveRefs() {
+          return state.refs.slice(0, state.refCount);
+        }
+
+        function areAllActiveRefsPlaced() {
+          return getActiveRefs().every((r) => r.placed);
+        }
+
+        function findHitTarget(sx, sy) {
+          for (const m of state.measurements) {
+            if (!m.valid) continue;
+            const pt = worldToScreen(m.e, m.n);
+            if (Math.hypot(sx - pt.x, sy - pt.y) <= 13) {
+              return { type: "measure", id: m.id };
+            }
+          }
+          return null;
+        }
+
+        // ============================================================
+        // 5. Reference & Measurement Geometry Logic
+        // ============================================================
+        function getPairEndpointIds(pairKey) {
+          const [a, b] = pairKey.split("-").map(Number);
+          return [a, b];
+        }
+
+        function resolveForwardAzimuthForPair(pairKey) {
+          const [aId, bId] = getPairEndpointIds(pairKey);
+          const entry = state.refBearings[pairKey];
+          const parsed = validateAngleModel(entry.angle, state.inputMode);
+          if (!parsed.ok) {
+            return { ok: false, error: `基準點 ${aId} ↔ ${bId}：${parsed.error}` };
+          }
+          const isForward = entry.dir === `${aId}to${bId}`;
+          const forwardAz = isForward ? parsed.azimuth : normalizeAzimuth(parsed.azimuth + 180);
+          return { ok: true, forwardAz, enteredAz: parsed.azimuth };
+        }
+
+        function applyReferenceBearings() {
+          hideNotice(refFeedback);
+
+          if (state.refCount === 2) {
+            const res12 = resolveForwardAzimuthForPair("1-2");
+            if (!res12.ok) {
+              showNotice(refFeedback, "error", res12.error);
+              return;
+            }
+            const r1 = state.refs[0];
+            const r2 = state.refs[1];
+            if (!r1.placed) {
+              r1.placed = true;
+              r1.e = -90;
+              r1.n = 0;
+            }
+            const dist = r2.placed ? Math.max(40, Math.hypot(r2.e - r1.e, r2.n - r1.n)) : 180;
+            const u = unitVecFromAzimuth(res12.forwardAz);
+            r2.placed = true;
+            r2.e = r1.e + dist * u.e;
+            r2.n = r1.n + dist * u.n;
+
+            recomputeAllMeasurements();
+            fitViewToContent();
+            syncUI();
+            showToast("已完成 2 個基準點定位");
+            return;
+          }
+
+          // 3 reference points
+          const res12 = resolveForwardAzimuthForPair("1-2");
+          const res13 = resolveForwardAzimuthForPair("1-3");
+          const res23 = resolveForwardAzimuthForPair("2-3");
+
+          const err = [res12, res13, res23].find((r) => !r.ok);
+          if (err) {
+            showNotice(refFeedback, "error", err.error);
+            return;
+          }
+
+          const r1 = state.refs[0];
+          const r2 = state.refs[1];
+          const r3 = state.refs[2];
+
+          const prevR1 = { ...r1 };
+          const prevR2 = { ...r2 };
+
+          if (!r1.placed) {
+            r1.placed = true;
+            r1.e = -110;
+            r1.n = -40;
+          }
+          const dist12 = r2.placed ? Math.max(40, Math.hypot(r2.e - r1.e, r2.n - r1.n)) : 220;
+          const u12 = unitVecFromAzimuth(res12.forwardAz);
+          const candidateR2 = {
+            e: r1.e + dist12 * u12.e,
+            n: r1.n + dist12 * u12.n,
+          };
+
+          const inter = intersectRays(r1, res13.forwardAz, candidateR2, res23.forwardAz);
+          if (!inter.ok) {
+            r1.placed = prevR1.placed;
+            r1.e = prevR1.e;
+            r1.n = prevR1.n;
+            r2.placed = prevR2.placed;
+            r2.e = prevR2.e;
+            r2.n = prevR2.n;
+            showNotice(
+              refFeedback,
+              "error",
+              `無法構成基準點 3 的三角定位：基準點 1→3 與 2→3 測線沒有交點（${inter.reason}）`
+            );
+            return;
+          }
+
+          r2.placed = true;
+          r2.e = candidateR2.e;
+          r2.n = candidateR2.n;
+          r3.placed = true;
+          r3.e = inter.e;
+          r3.n = inter.n;
+
+          recomputeAllMeasurements();
+          fitViewToContent();
+          syncUI();
+          showToast("已完成 3 個基準點三角定位");
+        }
+
+        function solveMeasurementGeometry(refAId, refBId, angleModelA, angleModelB, mode) {
+          const rA = state.refs[refAId - 1];
+          const rB = state.refs[refBId - 1];
+          if (!rA || !rB || !rA.placed || !rB.placed) {
+            return { ok: false, error: "所選基準點尚未定位完成" };
+          }
+          const pA = validateAngleModel(angleModelA, mode);
+          if (!pA.ok) {
+            return { ok: false, error: `基準點 ${refAId} 方位輸入有誤：${pA.error}` };
+          }
+          const pB = validateAngleModel(angleModelB, mode);
+          if (!pB.ok) {
+            return { ok: false, error: `基準點 ${refBId} 方位輸入有誤：${pB.error}` };
+          }
+
+          const rayAzA = normalizeAzimuth(pA.azimuth + 180);
+          const rayAzB = normalizeAzimuth(pB.azimuth + 180);
+
+          const hit = intersectRays(rA, rayAzA, rB, rayAzB);
+          if (!hit.ok) {
+            return {
+              ok: false,
+              unlocatable: true,
+              error: `無法定位：${hit.reason}`,
+              azA: pA.azimuth,
+              azB: pB.azimuth,
+              rayAzA,
+              rayAzB,
+            };
+          }
+
+          return {
+            ok: true,
+            e: hit.e,
+            n: hit.n,
+            azA: pA.azimuth,
+            azB: pB.azimuth,
+            rayAzA,
+            rayAzB,
+          };
+        }
+
+        function recomputeAllMeasurements() {
+          for (const m of state.measurements) {
+            if (state.refCount === 2 && (m.refA > 2 || m.refB > 2)) {
+              m.valid = false;
+              m.errorReason = "無法定位：目前為 2 個基準點模式";
+              continue;
+            }
+            const rA = state.refs[m.refA - 1];
+            const rB = state.refs[m.refB - 1];
+            if (!rA || !rB || !rA.placed || !rB.placed) {
+              m.valid = false;
+              m.errorReason = "基準點尚未定位";
+              continue;
+            }
+            const rayAzA = normalizeAzimuth(m.azA + 180);
+            const rayAzB = normalizeAzimuth(m.azB + 180);
+            const hit = intersectRays(rA, rayAzA, rB, rayAzB);
+            if (hit.ok) {
+              m.valid = true;
+              m.e = hit.e;
+              m.n = hit.n;
+              m.rayAzA = rayAzA;
+              m.rayAzB = rayAzB;
+              m.errorReason = "";
+            } else {
+              m.valid = false;
+              m.errorReason = `無法定位：${hit.reason}`;
+            }
+          }
+        }
+
+        function ensurePointVisible(e, n) {
+          const { width, height } = getCanvasCSSSize();
+          const pt = worldToScreen(e, n);
+          const pad = 70;
+          if (pt.x < pad || pt.x > width - pad || pt.y < pad || pt.y > height - pad) {
+            fitViewToContent();
+          }
+        }
+
+        function fitViewToContent() {
+          const pts = [];
+          for (const r of getActiveRefs()) {
+            if (r.placed) pts.push({ e: r.e, n: r.n });
+          }
+          for (const m of state.measurements) {
+            if (m.valid) pts.push({ e: m.e, n: m.n });
+          }
+          if (pts.length === 0) {
+            state.view.panE = 0;
+            state.view.panN = 0;
+            state.view.zoom = 1.5;
+            render();
+            return;
+          }
+          if (pts.length === 1) {
+            state.view.panE = pts[0].e;
+            state.view.panN = pts[0].n;
+            state.view.zoom = 1.5;
+            render();
+            return;
+          }
+          let minE = Infinity,
+            maxE = -Infinity,
+            minN = Infinity,
+            maxN = -Infinity;
+          for (const p of pts) {
+            if (p.e < minE) minE = p.e;
+            if (p.e > maxE) maxE = p.e;
+            if (p.n < minN) minN = p.n;
+            if (p.n > maxN) maxN = p.n;
+          }
+          const spanE = Math.max(40, maxE - minE);
+          const spanN = Math.max(40, maxN - minN);
+          const { width, height } = getCanvasCSSSize();
+          const pad = 120;
+          const zoomX = (width - pad * 2) / spanE;
+          const zoomY = (height - pad * 2) / spanN;
+          state.view.zoom = Math.max(0.15, Math.min(8, Math.min(zoomX, zoomY)));
+          state.view.panE = (minE + maxE) / 2;
+          state.view.panN = (minN + maxN) / 2;
+          render();
+        }
+
+        // ============================================================
+        // 6. UI Rendering & Structured Angle Controls
+        // ============================================================
+        function showNotice(el, type, msg) {
+          el.style.display = "block";
+          el.className = "notice " + (type === "error" ? "notice-error" : type === "success" ? "notice-success" : "notice-info");
+          el.textContent = msg;
+        }
+
+        function hideNotice(el) {
+          el.style.display = "none";
+          el.textContent = "";
+        }
+
+        function escapeHtml(str) {
+          return String(str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        function buildAngleWidgetHTML(prefix, model) {
+          if (state.inputMode === "azimuth") {
+            return `
+              <div class="angle-row">
+                <input
+                  type="number"
+                  min="0"
+                  max="360"
+                  step="any"
+                  class="input input-mono input-deg"
+                  data-angle-az="${prefix}"
+                  value="${escapeHtml(model.az)}"
+                  placeholder="0 ~ 360"
+                />
+                <span class="deg-unit">°</span>
+              </div>
+            `;
+          } else {
+            return `
+              <div class="angle-row">
+                <select class="select select-dir" data-angle-ns="${prefix}" aria-label="南北方向">
+                  <option value="N" ${model.ns === "N" ? "selected" : ""}>N</option>
+                  <option value="S" ${model.ns === "S" ? "selected" : ""}>S</option>
+                </select>
+                <input
+                  type="number"
+                  min="0"
+                  max="90"
+                  step="any"
+                  class="input input-mono input-deg"
+                  data-angle-deg="${prefix}"
+                  value="${escapeHtml(model.deg)}"
+                  placeholder="0 ~ 90"
+                />
+                <span class="deg-unit">°</span>
+                <select class="select select-dir" data-angle-ew="${prefix}" aria-label="東西方向">
+                  <option value="E" ${model.ew === "E" ? "selected" : ""}>E</option>
+                  <option value="W" ${model.ew === "W" ? "selected" : ""}>W</option>
+                </select>
+              </div>
+            `;
+          }
+        }
+
+        function wireAngleWidgetEvents(container, prefix, model, onUpdate, onEnter) {
+          if (state.inputMode === "azimuth") {
+            const inp = container.querySelector(`[data-angle-az="${prefix}"]`);
+            if (!inp) return;
+            inp.addEventListener("input", () => {
+              model.az = inp.value;
+              const check = validateAngleModel(model, "azimuth");
+              if (check.ok) {
+                const q = azimuthToQuadComponents(check.azimuth);
+                model.ns = q.ns;
+                model.deg = q.deg;
+                model.ew = q.ew;
+              }
+              onUpdate();
+            });
+            inp.addEventListener("keydown", (e) => {
+              if (e.key === "Enter" && onEnter) {
+                e.preventDefault();
+                onEnter();
+              }
+            });
+          } else {
+            const selNs = container.querySelector(`[data-angle-ns="${prefix}"]`);
+            const inpDeg = container.querySelector(`[data-angle-deg="${prefix}"]`);
+            const selEw = container.querySelector(`[data-angle-ew="${prefix}"]`);
+            const syncFromQuad = () => {
+              model.ns = selNs.value;
+              model.deg = inpDeg.value;
+              model.ew = selEw.value;
+              const check = validateAngleModel(model, "quadrant");
+              if (check.ok) {
+                model.az = String(Number(check.azimuth.toFixed(4)));
+              }
+              onUpdate();
+            };
+            selNs.addEventListener("change", syncFromQuad);
+            inpDeg.addEventListener("input", syncFromQuad);
+            selEw.addEventListener("change", syncFromQuad);
+            inpDeg.addEventListener("keydown", (e) => {
+              if (e.key === "Enter" && onEnter) {
+                e.preventDefault();
+                onEnter();
+              }
+            });
+          }
+        }
+
+        function updateRefBearingHint(key) {
+          const hintEl = refBearingsContainer.querySelector(`[data-bearing-hint="${key}"]`);
+          if (!hintEl) return;
+          const entry = state.refBearings[key];
+          const res = validateAngleModel(entry.angle, state.inputMode);
+          if (res.empty) {
+            hintEl.className = "parse-hint mono";
+            hintEl.textContent = state.inputMode === "azimuth" ? "請輸入 0 ~ 360 數字" : "請選擇方向並輸入 0 ~ 90 數字";
+          } else if (!res.ok) {
+            hintEl.className = "parse-hint mono is-error";
+            hintEl.textContent = res.error;
+          } else {
+            hintEl.className = "parse-hint mono is-ok";
+            hintEl.textContent = `方位角 ${formatAzimuth(res.azimuth)} · 方向角 ${formatQuadrant(res.azimuth)}`;
+          }
+        }
+
+        function renderRefNamesInputs() {
+          const refs = getActiveRefs();
+          refNamesContainer.className = state.refCount === 3 ? "ref-names-grid cols-3" : "ref-names-grid";
+          refNamesContainer.innerHTML = refs
+            .map(
+              (r) => `
+              <div>
+                <label class="field-label" for="refNoteInput_${r.id}">基準點${r.id}</label>
+                <input
+                  type="text"
+                  class="input"
+                  id="refNoteInput_${r.id}"
+                  data-ref-note="${r.id}"
+                  value="${escapeHtml(r.note)}"
+                  placeholder="例如: 門"
+                />
+              </div>
+            `
+            )
+            .join("");
+
+          refNamesContainer.querySelectorAll("[data-ref-note]").forEach((inp) => {
+            inp.addEventListener("input", (e) => {
+              const id = Number(e.target.getAttribute("data-ref-note"));
+              state.refs[id - 1].note = e.target.value;
+              renderRefTable();
+              updateMeasureLabelsOnly();
+              render();
+            });
+          });
+        }
+
+        function renderRefBearingsInputs() {
+          const pairs = state.refCount === 2 ? ["1-2"] : ["1-2", "1-3", "2-3"];
+          refBearingsContainer.innerHTML = pairs
+            .map((key) => {
+              const [a, b] = getPairEndpointIds(key);
+              const entry = state.refBearings[key];
+              return `
+                <div class="pair-row" data-pair-key="${key}">
+                  <div class="pair-row-top">
+                    <span class="pair-label">基準點 ${a} 與 基準點 ${b} 相對方位</span>
+                    <select class="select-compact" data-dir-select="${key}" aria-label="觀測方向">
+                      <option value="${a}to${b}" ${entry.dir === `${a}to${b}` ? "selected" : ""}>基準點 ${a} 看 ${b}</option>
+                      <option value="${b}to${a}" ${entry.dir === `${b}to${a}` ? "selected" : ""}>基準點 ${b} 看 ${a}</option>
+                    </select>
+                  </div>
+                  ${buildAngleWidgetHTML(`ref_${key}`, entry.angle)}
+                  <div class="parse-hint mono" data-bearing-hint="${key}"></div>
+                </div>
+              `;
+            })
+            .join("");
+
+          for (const key of pairs) {
+            updateRefBearingHint(key);
+            wireAngleWidgetEvents(
+              refBearingsContainer,
+              `ref_${key}`,
+              state.refBearings[key].angle,
+              () => updateRefBearingHint(key),
+              applyReferenceBearings
+            );
+          }
+
+          refBearingsContainer.querySelectorAll("[data-dir-select]").forEach((sel) => {
+            sel.addEventListener("change", (e) => {
+              const key = e.target.getAttribute("data-dir-select");
+              const entry = state.refBearings[key];
+              const check = validateAngleModel(entry.angle, state.inputMode);
+              entry.dir = e.target.value;
+              if (check.ok) {
+                syncAngleModelFromAzimuth(entry.angle, normalizeAzimuth(check.azimuth + 180));
+                renderRefBearingsInputs();
+              }
+            });
+          });
+        }
+
+        function renderRefTable() {
+          const refs = getActiveRefs();
+          const anyPlaced = refs.some((r) => r.placed);
+          if (!anyPlaced) {
+            refTableWrap.innerHTML = "";
+            return;
+          }
+          refTableWrap.innerHTML = `
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>基準點</th>
+                  <th style="text-align: right;">狀態</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${refs
+                  .map(
+                    (r) => `
+                  <tr>
+                    <td><strong>${escapeHtml(getRefDisplayLabel(r))}</strong></td>
+                    <td style="text-align: right;" class="meta-line">${r.placed ? "已定位" : "待定位"}</td>
+                  </tr>
+                `
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          `;
+        }
+
+        function updateMeasureLabelsOnly() {
+          const [refA, refB] = getPairEndpointIds(state.selectedPair);
+          const rA = state.refs[refA - 1];
+          const rB = state.refs[refB - 1];
+          labelMeasureA.textContent = `測量點 看 ${getRefDisplayLabel(rA)} 的方位`;
+          labelMeasureB.textContent = `測量點 看 ${getRefDisplayLabel(rB)} 的方位`;
+        }
+
+        function renderMeasureAngleInputs() {
+          measureInputSlotA.innerHTML = buildAngleWidgetHTML("meas_a", state.measureFormAngles.a);
+          measureInputSlotB.innerHTML = buildAngleWidgetHTML("meas_b", state.measureFormAngles.b);
+
+          wireAngleWidgetEvents(
+            measureInputSlotA,
+            "meas_a",
+            state.measureFormAngles.a,
+            updateMeasureHints,
+            handleAddOrUpdateMeasurement
+          );
+          wireAngleWidgetEvents(
+            measureInputSlotB,
+            "meas_b",
+            state.measureFormAngles.b,
+            updateMeasureHints,
+            handleAddOrUpdateMeasurement
+          );
+          updateMeasureHints();
+        }
+
+        function updateMeasureHints() {
+          updateMeasureLabelsOnly();
+          const [refA, refB] = getPairEndpointIds(state.selectedPair);
+
+          const updateOne = (model, hintEl, refId) => {
+            const res = validateAngleModel(model, state.inputMode);
+            if (res.empty) {
+              hintEl.className = "parse-hint mono";
+              hintEl.textContent =
+                state.inputMode === "azimuth" ? "請輸入 0 ~ 360 數字" : "請選擇方向並輸入 0 ~ 90 數字";
+            } else if (!res.ok) {
+              hintEl.className = "parse-hint mono is-error";
+              hintEl.textContent = res.error;
+            } else {
+              const rayAz = normalizeAzimuth(res.azimuth + 180);
+              hintEl.className = "parse-hint mono is-ok";
+              hintEl.textContent = `測→基${refId}: ${formatAzimuth(res.azimuth)} · 測線(基${refId}→測): ${formatAzimuth(rayAz)}`;
+            }
+          };
+
+          updateOne(state.measureFormAngles.a, hintMeasureA, refA);
+          updateOne(state.measureFormAngles.b, hintMeasureB, refB);
+        }
+
+        function renderMeasureList() {
+          const list = state.measurements;
+          measureCountStatus.textContent = `共 ${list.length} 點`;
+          btnClearMeasurements.style.display = list.length > 0 ? "inline-flex" : "none";
+
+          if (list.length === 0) {
+            measureListContainer.innerHTML = `<div class="empty-hint">尚未繪製測量點</div>`;
+            return;
+          }
+
+          const fmtAng = (az) => (state.inputMode === "quadrant" ? formatQuadrant(az) : formatAzimuth(az));
+
+          measureListContainer.innerHTML = `
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>名稱/編號</th>
+                  <th>基準對</th>
+                  <th>看基準點角度</th>
+                  <th style="text-align: right;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${list
+                  .map((m) => {
+                    const isSel = state.selectedMeasureId === m.id;
+                    const pairStyle = getPairStyle(m.refA, m.refB);
+                    const angleCell = m.valid
+                      ? `<div class="mono" style="line-height: 1.35;"><div>看B${m.refA}: ${fmtAng(m.azA)}</div><div>看B${m.refB}: ${fmtAng(m.azB)}</div></div>`
+                      : `<span style="color: var(--accent-crimson); font-weight: 600;">無法定位</span>`;
+                    return `
+                    <tr data-measure-row="${m.id}" class="${isSel ? "is-selected" : ""}">
+                      <td><strong>${escapeHtml(m.label)}</strong></td>
+                      <td class="mono">
+                        <span class="color-swatch" style="background: ${pairStyle.main}; margin-right: 4px;"></span>B${m.refA}&amp;B${m.refB}
+                      </td>
+                      <td>${angleCell}</td>
+                      <td>
+                        <div class="row-actions">
+                          <button type="button" class="icon-btn" data-edit-measure="${m.id}" title="編輯測量點">✎</button>
+                          <button type="button" class="icon-btn is-danger" data-del-measure="${m.id}" title="刪除測量點">✕</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
+          `;
+
+          measureListContainer.querySelectorAll("[data-measure-row]").forEach((row) => {
+            row.addEventListener("click", (e) => {
+              if (e.target.closest("button")) return;
+              const id = Number(row.getAttribute("data-measure-row"));
+              state.selectedMeasureId = state.selectedMeasureId === id ? null : id;
+              const target = state.measurements.find((m) => m.id === id);
+              if (target && target.valid && state.selectedMeasureId === id) {
+                ensurePointVisible(target.e, target.n);
+              }
+              renderMeasureList();
+              render();
+            });
+          });
+
+          measureListContainer.querySelectorAll("[data-edit-measure]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const id = Number(btn.getAttribute("data-edit-measure"));
+              startEditMeasurement(id);
+            });
+          });
+
+          measureListContainer.querySelectorAll("[data-del-measure]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const id = Number(btn.getAttribute("data-del-measure"));
+              state.measurements = state.measurements.filter((m) => m.id !== id);
+              if (state.selectedMeasureId === id) state.selectedMeasureId = null;
+              if (state.editingMeasureId === id) cancelEditMeasurement();
+              renderMeasureList();
+              render();
+            });
+          });
+        }
+
+        function startEditMeasurement(id) {
+          const m = state.measurements.find((item) => item.id === id);
+          if (!m) return;
+          state.editingMeasureId = id;
+          state.selectedMeasureId = id;
+          state.selectedPair = `${m.refA}-${m.refB}`;
+          inputMeasureLabel.value = m.label;
+          syncAngleModelFromAzimuth(state.measureFormAngles.a, m.azA);
+          syncAngleModelFromAzimuth(state.measureFormAngles.b, m.azB);
+          btnAddMeasurement.textContent = "更新測量點";
+          btnCancelEditMeasure.style.display = "inline-flex";
+          hideNotice(measureFeedback);
+          syncUI();
+        }
+
+        function cancelEditMeasurement() {
+          state.editingMeasureId = null;
+          inputMeasureLabel.value = String(state.nextMeasureSeq);
+          state.measureFormAngles.a = createEmptyAngleModel();
+          state.measureFormAngles.b = createEmptyAngleModel();
+          btnAddMeasurement.textContent = "計算並繪製測量點";
+          btnCancelEditMeasure.style.display = "none";
+          hideNotice(measureFeedback);
+          renderMeasureAngleInputs();
+        }
+
+        function syncUI() {
+          btnMode2.classList.toggle("is-active", state.refCount === 2);
+          btnMode3.classList.toggle("is-active", state.refCount === 3);
+
+          btnInputAzimuth.classList.toggle("is-active", state.inputMode === "azimuth");
+          btnInputQuadrant.classList.toggle("is-active", state.inputMode === "quadrant");
+          inputModeDesc.textContent =
+            state.inputMode === "azimuth"
+              ? "圖面上方固定為正北 (0°) · 方位角請輸入 0 ~ 360 之間的數值"
+              : "圖面上方固定為正北 (0°) · 方向角請選擇 N/S、輸入 0 ~ 90 數值並選擇 E/W";
+
+          const activeRefs = getActiveRefs();
+          const placedCount = activeRefs.filter((r) => r.placed).length;
+          refCountStatus.textContent =
+            placedCount === state.refCount ? `已定位 (${placedCount} / ${state.refCount})` : `尚未定位 (${placedCount} / ${state.refCount})`;
+
+          btnApplyRefBearings.textContent =
+            state.refCount === 2 ? "依輸入方位定位基準點" : "依輸入方位三角定位基準點";
+
+          renderRefNamesInputs();
+          renderRefBearingsInputs();
+          renderRefTable();
+
+          const ready = areAllActiveRefsPlaced();
+          measurePrereqNotice.style.display = ready ? "none" : "block";
+          measureInputsBody.style.display = ready ? "flex" : "none";
+
+          if (state.refCount === 2) {
+            state.selectedPair = "1-2";
+            pairSelectWrap.style.display = "none";
+          } else {
+            pairSelectWrap.style.display = "block";
+            measurePairSelector.querySelectorAll("[data-pair]").forEach((btn) => {
+              btn.classList.toggle("is-active", btn.getAttribute("data-pair") === state.selectedPair);
+            });
+          }
+
+          renderMeasureAngleInputs();
+          renderMeasureList();
+
+          if (!ready) {
+            canvasModeBanner.textContent = `請於左側輸入基準點方位並點擊定位`;
+          } else {
+            canvasModeBanner.textContent = `基準點已定位 · 可滾輪縮放或拖曳移動地圖`;
+          }
+          canvas.style.cursor = "grab";
+
+          btnToggleRays.classList.toggle("is-active", state.layers.rays);
+          btnToggleLabels.classList.toggle("is-active", state.layers.labels);
+
+          render();
+        }
+
+        // ============================================================
+        // 7. Canvas Drawing Engine (Live & Export)
+        // ============================================================
+        function drawArrowHead(c, x, y, angleRad, size, color) {
+          c.save();
+          c.translate(x, y);
+          c.rotate(angleRad);
+          c.beginPath();
+          c.moveTo(0, 0);
+          c.lineTo(-size, -size * 0.48);
+          c.lineTo(-size, size * 0.48);
+          c.closePath();
+          c.fillStyle = color;
+          c.fill();
+          c.restore();
+        }
+
+        function drawHaloText(c, text, x, y, color, font, align = "left", baseline = "middle", haloWidth = 4) {
+          c.save();
+          c.font = font;
+          c.textAlign = align;
+          c.textBaseline = baseline;
+          c.lineWidth = haloWidth;
+          c.strokeStyle = "rgba(255, 255, 255, 0.96)";
+          c.lineJoin = "round";
+          c.strokeText(text, x, y);
+          c.fillStyle = color;
+          c.fillText(text, x, y);
+          c.restore();
+        }
+
+        function drawScene(c, width, height, viewObj, options = {}) {
+          const { showRays, showLabels, selectedMeasureId, hoveredTarget, isExport = false } = options;
+
+          const w2s = (e, n) => ({
+            x: width / 2 + (e - viewObj.panE) * viewObj.zoom,
+            y: height / 2 - (n - viewObj.panN) * viewObj.zoom,
+          });
+
+          // Pure white drafting background (Grid removed as requested)
+          c.fillStyle = "#ffffff";
+          c.fillRect(0, 0, width, height);
+
+          const activeRefs = getActiveRefs();
+          const refFont = isExport
+            ? '700 26px "IBM Plex Sans", "Noto Sans TC", sans-serif'
+            : '700 13.5px "IBM Plex Sans", "Noto Sans TC", sans-serif';
+          const measFont = isExport
+            ? '700 25px "IBM Plex Sans", "Noto Sans TC", sans-serif'
+            : '700 13.5px "IBM Plex Sans", "Noto Sans TC", sans-serif';
+          const angleFont = isExport
+            ? '600 16px "IBM Plex Mono", monospace'
+            : '600 11px "IBM Plex Mono", monospace';
+          const haloWidth = isExport ? 7 : 4;
+
+          // Baseline segments between placed reference points
+          const pairs = state.refCount === 2 ? [[0, 1]] : [[0, 1], [0, 2], [1, 2]];
+          for (const [i, j] of pairs) {
+            const r1 = activeRefs[i];
+            const r2 = activeRefs[j];
+            if (!r1.placed || !r2.placed) continue;
+            const p1 = w2s(r1.e, r1.n);
+            const p2 = w2s(r2.e, r2.n);
+
+            c.save();
+            c.setLineDash(isExport ? [8, 8] : [5, 5]);
+            c.strokeStyle = "#94a3b8";
+            c.lineWidth = isExport ? 2.2 : 1.4;
+            c.beginPath();
+            c.moveTo(p1.x, p1.y);
+            c.lineTo(p2.x, p2.y);
+            c.stroke();
+            c.restore();
+
+            if (showLabels) {
+              const mx = (p1.x + p2.x) / 2;
+              const my = (p1.y + p2.y) / 2;
+              const az = azimuthBetween(r1, r2);
+              drawHaloText(
+                c,
+                `B${r1.id}→B${r2.id}: ${formatAzimuth(az)}`,
+                mx,
+                my - (isExport ? 14 : 9),
+                "#475569",
+                angleFont,
+                "center",
+                "middle",
+                haloWidth
+              );
+            }
+          }
+
+          // Sight Lines (測線) for Measurement Points
+          if (showRays) {
+            for (const m of state.measurements) {
+              if (!m.valid) continue;
+              const isSelected = selectedMeasureId === m.id;
+              const isHovered = hoveredTarget && hoveredTarget.type === "measure" && hoveredTarget.id === m.id;
+              const highlight = isSelected || isHovered;
+              const pairStyle = getPairStyle(m.refA, m.refB);
+
+              const drawSightLine = (refId, measAz) => {
+                const ref = state.refs[refId - 1];
+                if (!ref || !ref.placed) return;
+                const pRef = w2s(ref.e, ref.n);
+                const pMeas = w2s(m.e, m.n);
+                const dx = pMeas.x - pRef.x;
+                const dy = pMeas.y - pRef.y;
+                const len = Math.hypot(dx, dy);
+                if (len < 1) return;
+                const ux = dx / len;
+                const uy = dy / len;
+                const ext = isExport ? 44 : 28;
+                const pEnd = { x: pMeas.x + ux * ext, y: pMeas.y + uy * ext };
+
+                c.save();
+                c.strokeStyle = highlight ? pairStyle.rayActive : pairStyle.ray;
+                c.lineWidth = highlight ? (isExport ? 3.2 : 2.2) : (isExport ? 2.2 : 1.4);
+                c.setLineDash(highlight ? [9, 5] : [5, 4]);
+                c.beginPath();
+                c.moveTo(pRef.x, pRef.y);
+                c.lineTo(pEnd.x, pEnd.y);
+                c.stroke();
+                c.restore();
+
+                // Arrow pointing FROM Measurement Point TOWARD Reference Point (由測量點看向基準點)
+                const arrowPos = { x: pRef.x + dx * 0.55, y: pRef.y + dy * 0.55 };
+                const angleMeasToRef = Math.atan2(pRef.y - pMeas.y, pRef.x - pMeas.x);
+                drawArrowHead(
+                  c,
+                  arrowPos.x,
+                  arrowPos.y,
+                  angleMeasToRef,
+                  highlight ? (isExport ? 14 : 9) : (isExport ? 11 : 7.5),
+                  highlight ? pairStyle.rayActive : pairStyle.main
+                );
+
+                if (showLabels || highlight) {
+                  const lx = pRef.x + dx * 0.43;
+                  const ly = pRef.y + dy * 0.43 - (isExport ? 16 : 11);
+                  drawHaloText(
+                    c,
+                    `${m.label}→B${refId}: ${formatAzimuth(measAz)}`,
+                    lx,
+                    ly,
+                    pairStyle.text,
+                    angleFont,
+                    "center",
+                    "middle",
+                    haloWidth
+                  );
+                }
+              };
+
+              drawSightLine(m.refA, m.azA);
+              drawSightLine(m.refB, m.azB);
+            }
+          }
+
+          // Reference Point Markers (Triangles)
+          for (const r of activeRefs) {
+            if (!r.placed) continue;
+            const p = w2s(r.e, r.n);
+            const size = isExport ? 15 : 10;
+
+            c.save();
+            c.beginPath();
+            c.moveTo(p.x, p.y - size);
+            c.lineTo(p.x + size * 0.9, p.y + size * 0.72);
+            c.lineTo(p.x - size * 0.9, p.y + size * 0.72);
+            c.closePath();
+            c.fillStyle = "#2563eb";
+            c.fill();
+            c.lineWidth = isExport ? 3 : 2;
+            c.strokeStyle = "#ffffff";
+            c.stroke();
+
+            c.beginPath();
+            c.arc(p.x, p.y + (isExport ? 2.5 : 1.5), isExport ? 3.2 : 2.2, 0, Math.PI * 2);
+            c.fillStyle = "#ffffff";
+            c.fill();
+            c.restore();
+
+            drawHaloText(
+              c,
+              getRefDisplayLabel(r),
+              p.x,
+              p.y - (isExport ? 30 : 20),
+              "#1e3a8a",
+              refFont,
+              "center",
+              "middle",
+              haloWidth
+            );
+          }
+
+          // Measurement Point Markers (Crosshair Circles + User Text Only)
+          for (const m of state.measurements) {
+            if (!m.valid) continue;
+            const p = w2s(m.e, m.n);
+            const isSelected = selectedMeasureId === m.id;
+            const isHovered = hoveredTarget && hoveredTarget.type === "measure" && hoveredTarget.id === m.id;
+            const highlight = isSelected || isHovered;
+            const pairStyle = getPairStyle(m.refA, m.refB);
+            const tickLen = isExport ? 15 : 10;
+            const dotRad = isExport ? 8 : 5.5;
+
+            c.save();
+            if (highlight) {
+              c.beginPath();
+              c.arc(p.x, p.y, isExport ? 20 : 14, 0, Math.PI * 2);
+              c.fillStyle = pairStyle.halo;
+              c.fill();
+            }
+
+            c.strokeStyle = pairStyle.main;
+            c.lineWidth = isExport ? 2.4 : 1.6;
+            c.beginPath();
+            c.moveTo(p.x - tickLen, p.y);
+            c.lineTo(p.x + tickLen, p.y);
+            c.moveTo(p.x, p.y - tickLen);
+            c.lineTo(p.x, p.y + tickLen);
+            c.stroke();
+
+            c.beginPath();
+            c.arc(p.x, p.y, dotRad, 0, Math.PI * 2);
+            c.fillStyle = pairStyle.main;
+            c.fill();
+            c.lineWidth = isExport ? 3 : 2;
+            c.strokeStyle = "#ffffff";
+            c.stroke();
+            c.restore();
+
+            drawHaloText(
+              c,
+              m.label,
+              p.x + (isExport ? 18 : 12),
+              p.y - (isExport ? 14 : 10),
+              pairStyle.text,
+              measFont,
+              "left",
+              "middle",
+              haloWidth
+            );
+          }
+        }
+
+        function render() {
+          const dpr = window.devicePixelRatio || 1;
+          const { width, height } = getCanvasCSSSize();
+          ctx.save();
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          drawScene(ctx, width, height, state.view, {
+            showRays: state.layers.rays,
+            showLabels: state.layers.labels,
+            selectedMeasureId: state.selectedMeasureId,
+            hoveredTarget: state.hoveredTarget,
+            isExport: false,
+          });
+          ctx.restore();
+
+          const pct = Math.round((state.view.zoom / 1.5) * 100);
+          cursorReadout.innerHTML = `<span>縮放 ${pct}%</span>`;
+        }
+
+        // ============================================================
+        // 8. Canvas Pan, Zoom & Measurement Selection (No Ref Click/Drag)
+        // ============================================================
+        let pointerDownScreen = null;
+        let pointerMoved = false;
+
+        canvas.addEventListener("pointerdown", (e) => {
+          const rect = canvas.getBoundingClientRect();
+          const sx = e.clientX - rect.left;
+          const sy = e.clientY - rect.top;
+          pointerDownScreen = { x: sx, y: sy };
+          pointerMoved = false;
+
+          if (e.button === 0 || e.button === 1) {
+            state.isPanning = true;
+            state.panStartScreen = { x: sx, y: sy };
+            state.panStartWorld = { e: state.view.panE, n: state.view.panN };
+            canvas.setPointerCapture(e.pointerId);
+          }
+        });
+
+        canvas.addEventListener("pointermove", (e) => {
+          const rect = canvas.getBoundingClientRect();
+          const sx = e.clientX - rect.left;
+          const sy = e.clientY - rect.top;
+          state.cursorWorld = screenToWorld(sx, sy);
+
+          if (pointerDownScreen && Math.hypot(sx - pointerDownScreen.x, sy - pointerDownScreen.y) > 4) {
+            pointerMoved = true;
+          }
+
+          if (state.isPanning && pointerMoved) {
+            canvas.style.cursor = "grabbing";
+            const dx = sx - state.panStartScreen.x;
+            const dy = sy - state.panStartScreen.y;
+            state.view.panE = state.panStartWorld.e - dx / state.view.zoom;
+            state.view.panN = state.panStartWorld.n + dy / state.view.zoom;
+            render();
+            return;
+          }
+
+          const hit = findHitTarget(sx, sy);
+          const prev = state.hoveredTarget;
+          state.hoveredTarget = hit;
+          canvas.style.cursor = hit ? "pointer" : "grab";
+
+          if (
+            (prev && !hit) ||
+            (!prev && hit) ||
+            (prev && hit && (prev.type !== hit.type || prev.id !== hit.id))
+          ) {
+            render();
+          }
+        });
+
+        canvas.addEventListener("pointerup", (e) => {
+          const rect = canvas.getBoundingClientRect();
+          const sx = e.clientX - rect.left;
+          const sy = e.clientY - rect.top;
+
+          if (state.isPanning) {
+            state.isPanning = false;
+            try {
+              canvas.releasePointerCapture(e.pointerId);
+            } catch (_) {}
+          }
+
+          if (!pointerMoved && e.button === 0) {
+            const hit = findHitTarget(sx, sy);
+            if (hit && hit.type === "measure") {
+              state.selectedMeasureId = state.selectedMeasureId === hit.id ? null : hit.id;
+              renderMeasureList();
+              render();
+              return;
+            }
+          }
+
+          canvas.style.cursor = state.hoveredTarget ? "pointer" : "grab";
+        });
+
+        canvas.addEventListener(
+          "wheel",
+          (e) => {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+            const before = screenToWorld(sx, sy);
+            const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+            state.view.zoom = Math.max(0.15, Math.min(12, state.view.zoom * factor));
+            const after = screenToWorld(sx, sy);
+            state.view.panE += before.e - after.e;
+            state.view.panN += before.n - after.n;
+            render();
+          },
+          { passive: false }
+        );
+
+        // ============================================================
+        // 9. Button & Input Handlers
+        // ============================================================
+        function setRefMode(count) {
+          state.refCount = count;
+          hideNotice(refFeedback);
+          recomputeAllMeasurements();
+          syncUI();
+        }
+
+        function setInputMode(mode) {
+          state.inputMode = mode;
+          syncUI();
+        }
+
+        btnMode2.addEventListener("click", () => setRefMode(2));
+        btnMode3.addEventListener("click", () => setRefMode(3));
+        btnInputAzimuth.addEventListener("click", () => setInputMode("azimuth"));
+        btnInputQuadrant.addEventListener("click", () => setInputMode("quadrant"));
+
+        btnClearRefs.addEventListener("click", () => {
+          state.refs.forEach((r) => {
+            r.placed = false;
+            r.e = 0;
+            r.n = 0;
+          });
+          state.refBearings = {
+            "1-2": { dir: "1to2", angle: createEmptyAngleModel() },
+            "1-3": { dir: "1to3", angle: createEmptyAngleModel() },
+            "2-3": { dir: "2to3", angle: createEmptyAngleModel() },
+          };
+          hideNotice(refFeedback);
+          recomputeAllMeasurements();
+          syncUI();
+        });
+
+        btnApplyRefBearings.addEventListener("click", applyReferenceBearings);
+
+        measurePairSelector.querySelectorAll("[data-pair]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.selectedPair = btn.getAttribute("data-pair");
+            measurePairSelector.querySelectorAll("[data-pair]").forEach((b) => {
+              b.classList.toggle("is-active", b === btn);
+            });
+            updateMeasureHints();
+          });
+        });
+
+        function handleAddOrUpdateMeasurement() {
+          hideNotice(measureFeedback);
+          const label = inputMeasureLabel.value.trim() || String(state.nextMeasureSeq);
+          const [refA, refB] = getPairEndpointIds(state.selectedPair);
+
+          const res = solveMeasurementGeometry(
+            refA,
+            refB,
+            state.measureFormAngles.a,
+            state.measureFormAngles.b,
+            state.inputMode
+          );
+          if (!res.ok) {
+            showNotice(measureFeedback, "error", res.unlocatable ? res.error : `無法定位：${res.error}`);
+            return;
+          }
+
+          if (state.editingMeasureId !== null) {
+            const target = state.measurements.find((m) => m.id === state.editingMeasureId);
+            if (target) {
+              target.label = label;
+              target.refA = refA;
+              target.refB = refB;
+              target.azA = res.azA;
+              target.azB = res.azB;
+              target.rayAzA = res.rayAzA;
+              target.rayAzB = res.rayAzB;
+              target.e = res.e;
+              target.n = res.n;
+              target.valid = true;
+              target.errorReason = "";
+              state.selectedMeasureId = target.id;
+            }
+            cancelEditMeasurement();
+            ensurePointVisible(res.e, res.n);
+            syncUI();
+            showToast(`已更新測量點 ${label}`);
+            return;
+          }
+
+          const newItem = {
+            id: Date.now() + Math.floor(Math.random() * 1000),
+            label,
+            refA,
+            refB,
+            azA: res.azA,
+            azB: res.azB,
+            rayAzA: res.rayAzA,
+            rayAzB: res.rayAzB,
+            e: res.e,
+            n: res.n,
+            valid: true,
+            errorReason: "",
+          };
+          state.measurements.push(newItem);
+          state.selectedMeasureId = newItem.id;
+          state.nextMeasureSeq += 1;
+          inputMeasureLabel.value = String(state.nextMeasureSeq);
+          state.measureFormAngles.a = createEmptyAngleModel();
+          state.measureFormAngles.b = createEmptyAngleModel();
+          renderMeasureAngleInputs();
+          ensurePointVisible(res.e, res.n);
+          syncUI();
+          showToast(`已繪製測量點 ${label}`);
+        }
+
+        btnAddMeasurement.addEventListener("click", handleAddOrUpdateMeasurement);
+        btnCancelEditMeasure.addEventListener("click", cancelEditMeasurement);
+
+        inputMeasureLabel.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            handleAddOrUpdateMeasurement();
+          }
+        });
+
+        btnClearMeasurements.addEventListener("click", () => {
+          state.measurements = [];
+          state.selectedMeasureId = null;
+          state.nextMeasureSeq = 1;
+          cancelEditMeasurement();
+          syncUI();
+        });
+
+        btnToggleRays.addEventListener("click", () => {
+          state.layers.rays = !state.layers.rays;
+          syncUI();
+        });
+        btnToggleLabels.addEventListener("click", () => {
+          state.layers.labels = !state.layers.labels;
+          syncUI();
+        });
+        btnZoomIn.addEventListener("click", () => {
+          state.view.zoom = Math.min(12, state.view.zoom * 1.25);
+          render();
+        });
+        btnZoomOut.addEventListener("click", () => {
+          state.view.zoom = Math.max(0.15, state.view.zoom / 1.25);
+          render();
+        });
+        btnFitView.addEventListener("click", fitViewToContent);
+
+        btnResetAll.addEventListener("click", () => {
+          state.refCount = 2;
+          state.inputMode = "azimuth";
+          state.refs.forEach((r) => {
+            r.note = "";
+            r.placed = false;
+            r.e = 0;
+            r.n = 0;
+          });
+          state.refBearings = {
+            "1-2": { dir: "1to2", angle: createEmptyAngleModel() },
+            "1-3": { dir: "1to3", angle: createEmptyAngleModel() },
+            "2-3": { dir: "2to3", angle: createEmptyAngleModel() },
+          };
+          state.measurements = [];
+          state.nextMeasureSeq = 1;
+          state.selectedMeasureId = null;
+          cancelEditMeasurement();
+          hideNotice(refFeedback);
+          state.view.panE = 0;
+          state.view.panN = 0;
+          state.view.zoom = 1.5;
+          syncUI();
+          showToast("已重設測繪畫布");
+        });
+
+        // ============================================================
+        // 10. Text Export & Import (.txt)
+        // ============================================================
+        function buildTimestampTag() {
+          const d = new Date();
+          const p = (n) => String(n).padStart(2, "0");
+          return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+        }
+
+        function exportToTextFile() {
+          const lines = [];
+          lines.push("# 三角定位地圖測繪資料檔");
+          lines.push("# 格式版本: 1.0");
+          lines.push("");
+          lines.push("[SETTINGS]");
+          lines.push(`refCount=${state.refCount}`);
+          lines.push(`inputMode=${state.inputMode}`);
+          lines.push(`nextMeasureSeq=${state.nextMeasureSeq}`);
+          lines.push(`showRays=${state.layers.rays}`);
+          lines.push(`showLabels=${state.layers.labels}`);
+          lines.push("");
+          lines.push("[REFERENCE_POINTS]");
+          lines.push("# id | placed | note");
+          for (const r of state.refs) {
+            const safeNote = String(r.note || "").replace(/[\r\n|]/g, " ");
+            lines.push(`${r.id} | ${r.placed ? 1 : 0} | ${safeNote}`);
+          }
+          lines.push("");
+          lines.push("[REFERENCE_BEARINGS]");
+          lines.push("# pair | dir | raw");
+          for (const key of ["1-2", "1-3", "2-3"]) {
+            const entry = state.refBearings[key];
+            const raw = serializeAngleModel(entry.angle, state.inputMode).replace(/[\r\n|]/g, " ");
+            lines.push(`${key} | ${entry.dir} | ${raw}`);
+          }
+          lines.push("");
+          lines.push("[MEASUREMENTS]");
+          lines.push("# label | refA | refB | azA | azB");
+          for (const m of state.measurements) {
+            const safeLabel = String(m.label).replace(/[\r\n|]/g, " ");
+            lines.push(
+              `${safeLabel} | ${m.refA} | ${m.refB} | ${Number(m.azA).toFixed(4)} | ${Number(m.azB).toFixed(4)}`
+            );
+          }
+
+          const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `triangulation-data-${buildTimestampTag()}.txt`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          showToast("已匯出測繪資料文字檔");
+        }
+
+        function importFromTextContent(text) {
+          const rawLines = text.split(/\r?\n/);
+          let section = "";
+          let nextRefCount = 2;
+          let nextInputMode = "azimuth";
+          let nextSeq = 1;
+          const nextRefs = [
+            { id: 1, note: "", placed: false, e: 0, n: 0 },
+            { id: 2, note: "", placed: false, e: 0, n: 0 },
+            { id: 3, note: "", placed: false, e: 0, n: 0 },
+          ];
+          const nextBearings = {
+            "1-2": { dir: "1to2", angle: createEmptyAngleModel() },
+            "1-3": { dir: "1to3", angle: createEmptyAngleModel() },
+            "2-3": { dir: "2to3", angle: createEmptyAngleModel() },
+          };
+          const nextMeasurements = [];
+          let foundValidHeader = false;
+
+          for (const rawLine of rawLines) {
+            const line = rawLine.trim();
+            if (!line || line.startsWith("#")) continue;
+            if (line.startsWith("[") && line.endsWith("]")) {
+              section = line.slice(1, -1).trim();
+              if (section === "SETTINGS" || section === "REFERENCE_POINTS") {
+                foundValidHeader = true;
+              }
+              continue;
+            }
+
+            if (section === "SETTINGS") {
+              const eqIdx = line.indexOf("=");
+              if (eqIdx === -1) continue;
+              const k = line.slice(0, eqIdx).trim();
+              const v = line.slice(eqIdx + 1).trim();
+              if (k === "refCount") nextRefCount = v === "3" ? 3 : 2;
+              else if (k === "inputMode") nextInputMode = v === "quadrant" ? "quadrant" : "azimuth";
+              else if (k === "nextMeasureSeq") {
+                const n = parseInt(v, 10);
+                if (Number.isFinite(n) && n > 0) nextSeq = n;
+              } else if (k === "showRays") state.layers.rays = v !== "false";
+              else if (k === "showLabels") state.layers.labels = v !== "false";
+            } else if (section === "REFERENCE_POINTS") {
+              const parts = (line.includes("|") ? line.split("|") : line.split(",")).map((s) => s.trim());
+              if (parts.length >= 2) {
+                const id = parseInt(parts[0], 10);
+                if (id >= 1 && id <= 3) {
+                  nextRefs[id - 1].placed = parts[1] === "1" || parts[1] === "true";
+                  if (parts.length >= 4 && !Number.isNaN(parseFloat(parts[2])) && !Number.isNaN(parseFloat(parts[3]))) {
+                    nextRefs[id - 1].e = parseFloat(parts[2]) || 0;
+                    nextRefs[id - 1].n = parseFloat(parts[3]) || 0;
+                    nextRefs[id - 1].note = parts[4] || "";
+                    nextRefs[id - 1]._hasCoords = true;
+                  } else {
+                    nextRefs[id - 1].note = parts[2] || "";
+                    nextRefs[id - 1]._hasCoords = false;
+                  }
+                }
+              }
+            } else if (section === "REFERENCE_BEARINGS") {
+              const parts = (line.includes("|") ? line.split("|") : line.split(",")).map((s) => s.trim());
+              if (parts.length >= 3 && nextBearings[parts[0]]) {
+                nextBearings[parts[0]].dir = parts[1];
+                const rawVal = parts.slice(2).join(" ");
+                const parsed = parseLegacyBearingString(rawVal);
+                if (parsed) {
+                  syncAngleModelFromAzimuth(nextBearings[parts[0]].angle, parsed.azimuth);
+                }
+              }
+            } else if (section === "MEASUREMENTS") {
+              const parts = line.split("|").map((s) => s.trim());
+              if (parts.length >= 5) {
+                const label = parts[0];
+                const refA = parseInt(parts[1], 10);
+                const refB = parseInt(parts[2], 10);
+                const pA = parseLegacyBearingString(parts[3]);
+                const pB = parseLegacyBearingString(parts[4]);
+                if (refA >= 1 && refA <= 3 && refB >= 1 && refB <= 3 && refA !== refB && pA && pB) {
+                  nextMeasurements.push({
+                    id: Date.now() + nextMeasurements.length + Math.floor(Math.random() * 1000),
+                    label,
+                    refA,
+                    refB,
+                    azA: pA.azimuth,
+                    azB: pB.azimuth,
+                    rayAzA: normalizeAzimuth(pA.azimuth + 180),
+                    rayAzB: normalizeAzimuth(pB.azimuth + 180),
+                    e: 0,
+                    n: 0,
+                    valid: false,
+                    errorReason: "",
+                  });
+                }
+              }
+            }
+          }
+
+          if (!foundValidHeader) {
+            showToast("匯入失敗：檔案格式不符");
+            return;
+          }
+
+          state.refCount = nextRefCount;
+          state.inputMode = nextInputMode;
+          state.refs = nextRefs.map(({ _hasCoords, ...rest }) => rest);
+          state.refBearings = nextBearings;
+          state.measurements = nextMeasurements;
+          state.nextMeasureSeq = Math.max(nextSeq, nextMeasurements.length + 1);
+          state.selectedMeasureId = null;
+          cancelEditMeasurement();
+          hideNotice(refFeedback);
+
+          const needsRebuildFromBearings = nextRefs.slice(0, nextRefCount).some((r) => r.placed && !r._hasCoords);
+          if (needsRebuildFromBearings) {
+            state.refs.forEach((r) => {
+              r.placed = false;
+              r.e = 0;
+              r.n = 0;
+            });
+            applyReferenceBearings();
+          } else {
+            recomputeAllMeasurements();
+            fitViewToContent();
+            syncUI();
+          }
+          showToast(`成功匯入資料（基準點 ${state.refCount} 個、測量點 ${state.measurements.length} 個）`);
+        }
+
+        btnExportText.addEventListener("click", exportToTextFile);
+        btnImportText.addEventListener("click", () => {
+          fileImportInput.value = "";
+          fileImportInput.click();
+        });
+        fileImportInput.addEventListener("change", (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            importFromTextContent(String(ev.target.result || ""));
+          };
+          reader.readAsText(file, "utf-8");
+        });
+
+        // ============================================================
+        // 11. Map Image Export (.png)
+        // ============================================================
+        function exportToImage() {
+          const expW = 2000;
+          const expH = 1400;
+          const margin = 190;
+          const footerH = 120;
+          const mapH = expH - footerH;
+
+          const off = document.createElement("canvas");
+          off.width = expW;
+          off.height = expH;
+          const oc = off.getContext("2d");
+
+          const pts = [];
+          for (const r of getActiveRefs()) {
+            if (r.placed) pts.push({ e: r.e, n: r.n });
+          }
+          for (const m of state.measurements) {
+            if (m.valid) pts.push({ e: m.e, n: m.n });
+          }
+
+          let expView = { ...state.view };
+          if (pts.length >= 2) {
+            let minE = Infinity,
+              maxE = -Infinity,
+              minN = Infinity,
+              maxN = -Infinity;
+            for (const p of pts) {
+              if (p.e < minE) minE = p.e;
+              if (p.e > maxE) maxE = p.e;
+              if (p.n < minN) minN = p.n;
+              if (p.n > maxN) maxN = p.n;
+            }
+            const spanE = Math.max(40, maxE - minE);
+            const spanN = Math.max(40, maxN - minN);
+            expView.zoom = Math.max(0.2, Math.min(8, Math.min((expW - margin * 2) / spanE, (mapH - margin * 2) / spanN)));
+            expView.panE = (minE + maxE) / 2;
+            expView.panN = (minN + maxN) / 2;
+          } else if (pts.length === 1) {
+            expView.panE = pts[0].e;
+            expView.panN = pts[0].n;
+            expView.zoom = 1.8;
+          }
+
+          oc.save();
+          oc.beginPath();
+          oc.rect(0, 0, expW, mapH);
+          oc.clip();
+          drawScene(oc, expW, mapH, expView, {
+            showRays: state.layers.rays,
+            showLabels: state.layers.labels,
+            selectedMeasureId: null,
+            hoveredTarget: null,
+            isExport: true,
+          });
+          oc.restore();
+
+          // Frame border
+          oc.strokeStyle = "#cbd5e1";
+          oc.lineWidth = 2;
+          oc.strokeRect(1, 1, expW - 2, mapH - 1);
+
+          // Compass Rose on top-right
+          const cx = expW - 86;
+          const cy = 86;
+          oc.save();
+          oc.beginPath();
+          oc.arc(cx, cy, 48, 0, Math.PI * 2);
+          oc.fillStyle = "rgba(255,255,255,0.95)";
+          oc.fill();
+          oc.strokeStyle = "#cbd5e1";
+          oc.lineWidth = 2;
+          oc.stroke();
+
+          oc.beginPath();
+          oc.moveTo(cx, cy - 30);
+          oc.lineTo(cx + 8, cy);
+          oc.lineTo(cx, cy - 6);
+          oc.lineTo(cx - 8, cy);
+          oc.closePath();
+          oc.fillStyle = "#dc2626";
+          oc.fill();
+
+          oc.beginPath();
+          oc.moveTo(cx, cy + 30);
+          oc.lineTo(cx + 8, cy);
+          oc.lineTo(cx, cy + 6);
+          oc.lineTo(cx - 8, cy);
+          oc.closePath();
+          oc.fillStyle = "#94a3b8";
+          oc.fill();
+
+          oc.font = '700 16px "IBM Plex Sans", "Noto Sans TC", sans-serif';
+          oc.fillStyle = "#0f172a";
+          oc.textAlign = "center";
+          oc.fillText("N 北", cx, cy - 34);
+          oc.restore();
+
+          // Footer Title & Legend Strip
+          oc.fillStyle = "#f8fafc";
+          oc.fillRect(0, mapH, expW, footerH);
+          oc.strokeStyle = "#e2e8f0";
+          oc.lineWidth = 2;
+          oc.beginPath();
+          oc.moveTo(0, mapH);
+          oc.lineTo(expW, mapH);
+          oc.stroke();
+
+          oc.fillStyle = "#0f172a";
+          oc.font = '700 26px "IBM Plex Sans", "Noto Sans TC", sans-serif';
+          oc.textAlign = "left";
+          oc.textBaseline = "middle";
+          oc.fillText("三角定位地圖測繪圖", 40, mapH + 40);
+
+          const validCount = state.measurements.filter((m) => m.valid).length;
+          const refPlacedCount = getActiveRefs().filter((r) => r.placed).length;
+          oc.fillStyle = "#475569";
+          oc.font = '500 17px "IBM Plex Mono", "Noto Sans TC", monospace';
+          oc.fillText(
+            `基準點數: ${refPlacedCount} 個   ·   已定位測量點: ${validCount} 個   ·   圖面上方為正北 (000.0°)   ·   匯出時間: ${new Date().toLocaleString("zh-TW")}`,
+            40,
+            mapH + 82
+          );
+
+          // Legend symbols on right of footer
+          oc.textAlign = "right";
+          oc.font = '600 19px "IBM Plex Sans", "Noto Sans TC", sans-serif';
+          if (state.refCount === 3) {
+            oc.fillStyle = "#1e3a8a";
+            oc.fillText("▲ 基準點    --- 測線", expW - 40, mapH + 38);
+            oc.font = '600 17px "IBM Plex Sans", "Noto Sans TC", sans-serif';
+            oc.fillStyle = "#059669";
+            oc.fillText("⊕ 基準點2&3測量", expW - 40, mapH + 80);
+            oc.fillStyle = "#7c3aed";
+            oc.fillText("⊕ 基準點1&3測量", expW - 220, mapH + 80);
+            oc.fillStyle = "#dc2626";
+            oc.fillText("⊕ 基準點1&2測量", expW - 400, mapH + 80);
+          } else {
+            oc.fillStyle = "#1e3a8a";
+            oc.fillText("▲ 基準點      ⊕ 測量點      --- 測線", expW - 40, mapH + 58);
+          }
+
+          off.toBlob((blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `triangulation-map-${buildTimestampTag()}.png`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            showToast("已匯出測繪地圖圖片 (.png)");
+          }, "image/png");
+        }
+
+        btnExportImage.addEventListener("click", exportToImage);
+
+        // ============================================================
+        // 12. Boot
+        // ============================================================
+        window.addEventListener("resize", resizeCanvas);
+        syncUI();
+        resizeCanvas();
+      })();
+    </script>
+  </body>
+</html>
